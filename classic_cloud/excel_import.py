@@ -33,7 +33,13 @@ def render(settings):
     if len(set(ids)) != len(ids) or any(not re.fullmatch(r'[A-Za-z0-9_-]{1,80}', value) for value in ids):
         st.error('Excel 소스 ID가 중복되거나 잘못 설정되어 있습니다.')
         return
-    index = st.selectbox('가져올 데이터 종류', range(len(SOURCES)), format_func=lambda i: SOURCES[i][0])
+    index = st.selectbox('가져올 데이터 종류', range(len(SOURCES)), index=None,
+                         placeholder='파일 종류를 선택해주세요',
+                         format_func=lambda i: SOURCES[i][0], key='admin_excel_source_v2')
+    if index is None:
+        st.session_state.pop('_excel_preview', None)
+        st.info('Pending 파일은 6G 통합 Pending 또는 8G Pending을 선택해주세요.')
+        return
     label, _, _, mode, hint = SOURCES[index]
     source_id = ids[index]
     st.caption('대상 파일: ' + hint + '…xlsx')
@@ -42,6 +48,14 @@ def render(settings):
     if upload is None:
         st.session_state.pop('_excel_preview', None)
         return
+    filename = upload.name.casefold()
+    if 'pending' in filename:
+        expected = 'pending_cpo' if ('cpo' in filename or 'a6_bp' in filename) else 'pending_octa' if ('cvd15' in filename or 'a4-2' in filename) else None
+        if mode not in ('pending_octa', 'pending_cpo') or (expected and mode != expected):
+            st.session_state.pop('_excel_preview', None)
+            target = '8G Pending' if expected == 'pending_cpo' else '6G 통합 Pending' if expected == 'pending_octa' else '6G 통합 Pending 또는 8G Pending'
+            st.error('Pending 파일입니다. 가져올 데이터 종류에서 ' + target + '을 선택해주세요. H/W 시트는 필요하지 않습니다.')
+            return
     content = upload.getvalue()
     signature = (source_id, hashlib.sha256(content).hexdigest(), username)
     preview = st.session_state.get('_excel_preview')
