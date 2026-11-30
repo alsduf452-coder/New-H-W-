@@ -74,6 +74,11 @@ else:
     hw_unit='A6 BP-04'
     st.caption('8.6G · A6 BP-04')
 
+if mode=='postgres' and st.sidebar.toggle('관리자 Excel 가져오기', key='admin_excel_open'):
+    from classic_cloud.excel_import import render
+    render(settings)
+    st.stop()
+
 try:
     initial=read_sources()
 except Exception:
