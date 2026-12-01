@@ -14,7 +14,7 @@ from process_map import parse_process, SCHEMA_VERSION as PROCESS_SCHEMA
 from process45 import parse_process45, SCHEMA_VERSION as PROCESS45_SCHEMA
 
 
-def prepare(content, source_id, mode):
+def prepare(content, source_id, mode, review=None):
     if not content or len(content) > MAX_FILE:
         raise ValidationError('Excel은 50MB 이하여야 합니다.')
     try:
@@ -29,6 +29,8 @@ def prepare(content, source_id, mode):
     if mode in extra:
         key, value = extra[mode]
         versions[key] = value
+    if review and mode == 'process45':
+        versions['review'] = review
     mapping_hash = hashlib.sha256(json.dumps(versions, sort_keys=True).encode()).hexdigest()
     digest = hashlib.sha256(content).hexdigest()
     hw86 = None
@@ -37,7 +39,7 @@ def prepare(content, source_id, mode):
         hw86 = parse_hw86(content)
         previews, pending, warning = {}, None, None
     elif mapping.get('mode') == 'process45':
-        process = parse_process45(content)
+        process = parse_process45(content, review=review) if review else parse_process45(content)
         previews, pending, warning = {}, None, None
     elif mapping.get('mode') == 'process15':
         process = parse_process(content)

@@ -68,8 +68,10 @@ def render(settings):
         repo = None
         try:
             with st.spinner('기존 Excel 양식으로 데이터를 읽는 중입니다.'):
-                state, previews, pending = prepare(content, source_id, mode)
                 repo = Repository(settings.get('database', {}).get('url', ''))
+                from classic_cloud.excel_corrections import load_review
+                review = load_review(repo.engine, content, source_id) if mode == 'process45' else None
+                state, previews, pending = prepare(content, source_id, mode, review=review)
                 current = repo.local_status(source_id)
             preview = dict(signature=signature, state=state, previews=previews,
                            pending=pending, revision=current['revision'], filename=upload.name)
@@ -93,6 +95,11 @@ def render(settings):
     for name, data in preview['previews'].items():
         if name.startswith('__') and isinstance(data, dict) and data.get('warnings'):
             st.warning(str(data['warnings'])[:4000])
+    corrections = preview['previews'].get('__process_data__', {}).get('corrections', [])
+    if corrections:
+        st.info(f'H/W 이력과 교차 검증한 {len(corrections)}개 셀을 교정했습니다.')
+        with st.expander('S/N 교정 전후 · 근거'):
+            st.json(corrections, expanded=False)
     with st.expander('추출 데이터 확인'):
         # Exact normalized data; no fallback numbers or synthetic records.
         st.json({key: value for key, value in preview['previews'].items() if key.startswith('__')}, expanded=False)

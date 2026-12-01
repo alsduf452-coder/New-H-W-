@@ -13,7 +13,7 @@ from excel_sync import MAX_FILE, MAX_UNCOMPRESSED
 from process_map import serial
 from rf_system import parse_rf_system
 
-SCHEMA_VERSION = 'process45-2'
+SCHEMA_VERSION = 'process45-3'
 SHEETS = tuple('PC_'+ch for ch in 'ABCDE')
 KINDS = ('Spacing', 'Diffuser Flatness', 'Susceptor Flatness')
 
@@ -49,7 +49,9 @@ def dated(value):
         return ''
 
 
-def parse_process45(content):
+def parse_process45(content, review=None):
+    from classic_cloud.excel_corrections import reviewed_cells
+    overrides = reviewed_cells(content, review)
     if len(content) > MAX_FILE:
         raise ValidationError('Excel은 50MB 이하여야 합니다.')
     try:
@@ -69,7 +71,15 @@ def parse_process45(content):
             if (sheet.max_row or 0) > 2000 or (sheet.max_column or 0) > 300:
                 raise ValidationError(name+': PC 시트 크기를 확인해주세요.')
             rows = list(sheet.iter_rows(max_row=122, max_col=sheet.max_column, values_only=True))
+            for (target, r, c), correction in overrides.items():
+                if target == name:
+                    original = rows[r-1][c-1] if r <= len(rows) and c <= len(rows[r-1]) else None
+                    if text(original) != str(correction['before']).strip():
+                        raise ValidationError(name+': 교정 대상 원본값이 달라 자동 교정을 중단했습니다.')
             def value(r, c):
+                correction = overrides.get((name, r, c))
+                if correction:
+                    return correction['after']
                 return rows[r-1][c-1] if 0 < r <= len(rows) and 0 < c <= len(rows[r-1]) else None
             for c in range(2, sheet.max_column+1, 9):
                 if not any(value(2, c+i) is not None for i in range(8)):
@@ -115,7 +125,9 @@ def parse_process45(content):
                     records.append({'id': identity, 'chamber': name[-1], 'date': when, 'mt_date': mt, 'recipe': recipe, 'diffuser_sn': diffuser, 'susceptor_sn': susceptor, 'grid': grid, 'metrics': metrics, 'hardware': hardware, 'rf_system': rf_system, 'source_sheet': name, 'source_cell': get_column_letter(c)+str(r)})
         if not records:
             raise ValidationError('Date가 확인된 45호기 공정 결과가 없습니다.')
-        return {'schema': SCHEMA_VERSION, 'equipment': '45호기', 'sheets': list(SHEETS), 'records': records, 'measurements': list(measurements.values()), 'blocks': blocks, 'excluded_results': excluded, 'warnings': warnings}
+        if overrides:
+            warnings.append(f'H/W 이력 교차 검증으로 S/N 및 제목 {len(overrides)}개 셀 교정. 원본값은 corrections에 보존했습니다.')
+        return {'corrections': list(overrides.values()), 'schema': SCHEMA_VERSION, 'equipment': '45호기', 'sheets': list(SHEETS), 'records': records, 'measurements': list(measurements.values()), 'blocks': blocks, 'excluded_results': excluded, 'warnings': warnings}
     finally:
         book.close()
 
