@@ -81,6 +81,8 @@ def render(settings):
         finally:
             if repo is not None:
                 repo.engine.dispose()
+    from classic_cloud.excel_diagnostics import render as render_diagnostics
+    render_diagnostics(content, upload.name, source_id, username, settings)
     if not preview:
         return
     state = preview['state']

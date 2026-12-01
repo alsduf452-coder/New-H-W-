@@ -135,3 +135,33 @@ def test_invalid_measurement_dates_rejected(value):
     book=load_workbook(BytesIO(hw_fixture()));book['Diff Flatness']['D5']=value
     out=BytesIO();book.save(out)
     with pytest.raises(ValidationError,match='날짜'):parse_hw(out.getvalue())
+
+
+def test_shifted_measurement_bands_keep_chambers_and_missing_values():
+    book = load_workbook(BytesIO(hw_fixture()))
+    # Move the fixture's merged range explicitly, as Excel would.
+    book['이력'].unmerge_cells('D4:D8')
+    book['이력'].insert_rows(1, 5)
+    book['이력'].merge_cells('D9:D13')
+    for name in ('Spacing', 'Diff Flatness', 'Susc Flatness'):
+        book[name].insert_rows(1, 6)
+        book[name].insert_cols(1, 2)
+    out = BytesIO()
+    book.save(out)
+    parsed = parse_hw(out.getvalue())
+    assert len(parsed['history']) == 6
+    assert len(parsed['measurements']) == 25
+    flat = next(m for m in parsed['measurements'] if m['kind'] == 'Diffuser Flatness' and m['chamber'] == 'A')
+    assert flat['center'] == -23
+    assert flat['cells'][2][3] == 'H16'
+    susc = next(m for m in parsed['measurements'] if m['kind'] == 'Susceptor Flatness')
+    assert susc['center'] is None
+
+
+def test_ambiguous_chamber_heading_blocks_import():
+    book = load_workbook(BytesIO(hw_fixture()))
+    book['Spacing']['K3'] = 'PC_A'
+    out = BytesIO()
+    book.save(out)
+    with pytest.raises(ValidationError, match='머리글'):
+        parse_hw(out.getvalue())

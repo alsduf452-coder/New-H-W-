@@ -9,7 +9,7 @@ from openpyxl import load_workbook
 from openpyxl.utils.cell import range_boundaries, get_column_letter
 from domain import ValidationError
 
-SCHEMA_VERSION = 'octa-hw-3'
+SCHEMA_VERSION = 'octa-hw-4'
 REQUIRED = ('이력', 'Spacing', 'Diff Flatness', 'Susc Flatness')
 CHAMBERS = tuple('ABCDE')
 
@@ -64,9 +64,9 @@ def parse_hw(content):
             return rows[row-1][col-1] if 0 < row <= len(rows) and 0 < col <= len(rows[row-1]) else None
         expected = ['Chamber', '일자', '변경이력', 'Diffuser', 'Backing Plate', 'Susceptor', 'Shadow Frame', 'RFG', 'Matcher', 'Reactor', 'Generator']
         aliases = {'RPSC Reactor':'Reactor', 'MF Generator':'Generator'}
-        headers = [r for r in (2,3) if [aliases.get(cell('이력',r,c),cell('이력',r,c)) for c in range(2,13)] == expected]
+        headers = [r for r in range(1, min(len(data['이력']), 100)+1) if [aliases.get(cell('이력',r,c),cell('이력',r,c)) for c in range(2,13)] == expected]
         if len(headers) != 1:
-            raise ValidationError('이력 시트 2~3행의 열 구조를 확인해주세요. 자동 반영을 보류합니다.')
+            raise ValidationError('이력 시트 상단 100행에서 유일한 머리글을 찾지 못했습니다. 자동 반영을 보류합니다.')
         history_header = headers[0]
         warnings = []
         # Fill only actual merged reason cells; do not forward-fill arbitrary empty rows.
@@ -104,13 +104,37 @@ def parse_hw(content):
         measurement_sheets.extend((name, 'Spacing') for name in extra_spacing)
         for sheet_name, kind in measurement_sheets:
             is_spacing = kind == 'Spacing'
-            anchors = {2 + 9*i if is_spacing else 3 + 9*i: chamber for i, chamber in enumerate(CHAMBERS)}
-            # Verify chamber bands instead of silently assigning data to a changed layout.
-            header_row = 3 if is_spacing else 4
-            for c, chamber in anchors.items():
-                candidates = [cell(sheet_name, header_row, k) for k in range(max(1, c-1), c+1)]
-                if not any(re.sub(r'[^A-Z]', '', str(v).upper()) == 'PC'+chamber for v in candidates):
-                    raise ValidationError(f'{sheet_name}: Chamber {chamber}의 위치가 변경됐습니다.')
+            # Locate a complete, unambiguous chamber header row before measurements.
+            # Internal S/N and measurement-point geometry is still checked below.
+            date_columns = {c for row in data[sheet_name] for c, value in enumerate(row, 1)
+                            if str(value).strip().lower() == 'date'}
+            first_date = next((r for r, row in enumerate(data[sheet_name], 1)
+                               if any(str(value).strip().lower() == 'date' for value in row)), 0)
+            layouts = []
+            for header_r in range(1, min(first_date, 101)):
+                headings = {}
+                duplicate = False
+                for col, value in enumerate(data[sheet_name][header_r-1], 1):
+                    text = re.sub(r'[\s_.-]', '', str(value)).upper()
+                    match = re.fullmatch(r'(?:PC|CHAMBER)([A-E])', text)
+                    if match:
+                        chamber = match.group(1)
+                        if chamber in headings:
+                            duplicate = True
+                        headings[chamber] = col
+                if duplicate or set(headings) != set(CHAMBERS):
+                    continue
+                found = {}
+                for chamber, col in headings.items():
+                    candidates = date_columns.intersection((col, col+1))
+                    if len(candidates) != 1:
+                        break
+                    found[next(iter(candidates))] = chamber
+                if len(found) == 5 and set(found) == date_columns:
+                    layouts.append(found)
+            if len(layouts) != 1:
+                raise ValidationError(f'{sheet_name}: 챔버 머리글과 Date 위치를 확정할 수 없습니다. 아래 파일 구조 진단을 저장해주세요.')
+            anchors = layouts[0]
             for r, values in enumerate(data[sheet_name], 1):
                 for c, value in enumerate(values, 1):
                     if str(value).strip().lower() != 'date':
