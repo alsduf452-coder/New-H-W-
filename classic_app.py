@@ -84,7 +84,7 @@ try:
 except Exception:
     st.error('동기화 데이터를 읽지 못했습니다. DB 연결과 cloud_local_excel 테이블의 조회 권한을 확인해주세요.');st.stop()
 
-@st.fragment(run_every=15)
+@st.fragment
 def sync_status_panel():
     if mode=='postgres':
         try:
@@ -94,11 +94,7 @@ def sync_status_panel():
         except Exception:
             pass
 
-    try:
-        current=read_sources()
-    except Exception:
-        st.caption('최근 수신 정보 확인 불가')
-        return
+    current=initial
     st.caption('최근 수신 · 한국 시간')
     received=[(generation+' PENDING',current['pending'])]
     received.append((hw_unit+' H/W',current['hw']))
@@ -129,8 +125,10 @@ with st.sidebar:
     pages=['PENDING 현황','PENDING List REV관리','설비 H/W 이력관리']
     if generation=='6G':pages.append('H/W · 공정 Map')
     page=cards('화면 선택',pages,'classic_page')
+    # A button interaction reruns the app and reads one fresh snapshot.
+    st.button('데이터 새로고침', key='classic_refresh_data', help='DB에 저장된 최신 데이터를 다시 불러옵니다. Excel 파일을 업로드하는 기능은 아닙니다.')
     sync_status_panel()
-    st.caption('화면은 15초마다 수신 데이터를 확인합니다. 수정은 PC Excel에서 저장해주세요.')
+    st.caption('자동 주기 갱신을 사용하지 않습니다. 최신 데이터는 데이터 새로고침으로 확인해주세요.')
 
 if page=='PENDING 현황':
     st.header(generation+' · PENDING 현황')
@@ -169,12 +167,9 @@ elif page=='설비 H/W 이력관리' and generation=='6G':
     section=cards('H/W 메뉴',['설비 현황','작업 이력','부품 추적','Spacing','Flatness','데이터 관리'],'classic_hw_section',True)
     if section=='Flatness':flatness=cards('Flatness 항목',['Diffuser','Susceptor'],'classic_flat_part',True)
 
-@st.fragment(run_every=15)
+@st.fragment
 def content():
-    try:
-        current=read_sources()
-    except Exception:
-        st.error('데이터 갱신에 실패했습니다. 잠시 후 다시 확인해주세요.');return
+    current=initial
     if page=='H/W · 공정 Map':
         if hw_unit=='45호기':process45_views.process45_panel(current.get('process',{}),current['hw'])
         else:process_views.process_panel(current.get('process',{}),current['hw'])
