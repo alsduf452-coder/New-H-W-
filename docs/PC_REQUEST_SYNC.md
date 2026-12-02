@@ -14,7 +14,7 @@
 수동 PowerShell 명령은 필요 없습니다. 최초 설치 과정에서 잠깐 설치 창이 열릴 수 있습니다.
 설치 경로는 사용자 LOCALAPPDATA/HWExcelNeon입니다.
 Windows HKCU Run에 pythonw 기반 시작 명령을 등록하여 해당 사용자 로그인 시 실행합니다.
-Neon 접속 주소는 Windows 자격 증명 관리자의 HWExcelNeon/Database 항목에 보관하며,
+Neon 접속 주소는 현재 Windows 사용자 계정에 묶인 DPAPI로 암호화하여 설치 폴더의 neon-url.dpapi에 보관하며,
 설정 파일·ZIP·시작 명령에는 비밀번호를 기록하지 않습니다.
 앱의 인증된 갱신 요청이 있을 때만 Excel 파일을 읽습니다.
 같은 Windows 세션 내 중복 백그라운드 인스턴스는 mutex로 차단합니다.
@@ -30,7 +30,7 @@ PC가 켜져 있고 Windows에 로그인되어 있으며 Q: 드라이브에 접�
 settings.bat을 더블클릭하면 설정 창이 다시 열립니다.
 **자동 실행 해제 · 중지**는 로그인 자동 실행을 해제하고,
 진행 중인 처리가 끝난 뒤 백그라운드를 종료합니다.
-등록된 자격 증명은 Windows 자격 증명 관리자에서 삭제할 수 있습니다.
+자동 실행을 중지한 뒤 설치 폴더의 neon-url.dpapi를 삭제하면 저장된 연결 정보가 제거됩니다. 이전 버전에서 등록한 HWExcelNeon/Database 자격 증명은 Windows 자격 증명 관리자에서 별도로 삭제할 수 있습니다.
 background-status.txt에는 비밀값 없이 연결 상태 코드만 기록됩니다.
 
 Render는 이 갱신 경로에 사용하지 않습니다.

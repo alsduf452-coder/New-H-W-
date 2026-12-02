@@ -63,7 +63,7 @@ def setup(settings, database):
                 '2. Python 3.12가 설치된 PC에서 **setup.bat을 더블클릭**합니다. PowerShell 명령 입력은 필요 없습니다.\n'
                 '3. 설정 창에 Neon 전체 DB 주소를 입력하고 **연결 확인 · 자동 실행 시작**을 누릅니다.\n'
                 '4. 다음 Windows 로그인부터 자동 실행됩니다. 이후에는 앱에서 데이터 새로고침만 누르세요.')
-    st.caption('프로그램은 사용자 로컬 폴더에 설치됩니다. DB 주소는 Windows 자격 증명 관리자에 보관하며 ZIP에는 넣지 않습니다. 기존 실행 중인 연결 프로그램은 먼저 종료해주세요.')
+    st.caption('프로그램은 사용자 로컬 폴더에 설치됩니다. DB 주소는 Windows 사용자 계정으로 암호화해 보관하며 ZIP에는 넣지 않습니다. 기존 실행 중인 연결 프로그램은 먼저 종료해주세요.')
     st.caption('PC가 켜져 있고 Windows에 로그인되어 있어야 하며, 해당 계정에서 Q: 드라이브에 접근할 수 있어야 합니다. settings.bat에서 자동 실행을 중지할 수 있습니다.')
     project = Path(__file__).resolve().parents[1]
     root = project / 'local_sync'

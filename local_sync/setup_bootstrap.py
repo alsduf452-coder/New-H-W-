@@ -13,7 +13,7 @@ def main():
     target.mkdir(parents=True, exist_ok=True)
     if source != target:
         shutil.copytree(source, target, dirs_exist_ok=True,
-            ignore=shutil.ignore_patterns('.venv', '__pycache__', 'stop.flag', 'background-status.txt'))
+            ignore=shutil.ignore_patterns('.venv', '__pycache__', 'stop.flag', 'background-status.txt', '*.dpapi', '.neon-*.tmp'))
     python = target / '.venv' / 'Scripts' / 'python.exe'
     if not python.exists():
         subprocess.run([sys.executable, '-m', 'venv', str(target / '.venv')], check=True)

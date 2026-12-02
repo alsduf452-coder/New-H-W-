@@ -16,7 +16,7 @@ def main():
     tk.Label(window, text='Neon Database URL (Streamlit Secrets의 database.url)').pack()
     entry = tk.Entry(window, show='*', width=75)
     entry.pack(padx=15, pady=8)
-    tk.Label(window, text='주소는 Windows 자격 증명 관리자에 보관합니다.\nPC가 켜져 있고 Q: 드라이브에 접근 가능해야 합니다.').pack()
+    tk.Label(window, text='주소는 Windows 사용자 계정으로 암호화해 보관합니다.\nPC가 켜져 있고 Q: 드라이브에 접근 가능해야 합니다.').pack()
     def start():
         repo = None
         stage = '주소 확인'
@@ -37,7 +37,7 @@ def main():
             repo = Repository(url)
             with repo.engine.connect() as conn:
                 conn.execute(text('SELECT 1'))
-            stage = 'Windows 자격 증명 저장'
+            stage = 'Windows 암호화 파일 저장'
             save_url(url)
             stage = 'Windows 자동 실행 등록'
             enable()
@@ -65,10 +65,10 @@ def main():
                     code, hint = 'DB_TLS', '암호화 연결 확인에 실패했습니다. SSL 설정과 사내 네트워크를 확인해주세요.'
                 elif 'invalid dsn' in detail or 'invalid connection option' in detail:
                     code, hint = 'DB_OPTIONS', '접속 주소의 옵션 형식이 올바르지 않습니다.'
-            elif stage == 'Windows 자격 증명 저장':
-                code, hint = 'WINDOWS_CREDENTIAL', 'DB 접속은 성공했지만 Windows 자격 증명 저장에 실패했습니다.'
+            elif stage == 'Windows 암호화 파일 저장':
+                code, hint = 'WINDOWS_DPAPI', 'DB 접속은 성공했지만 Windows 암호화 파일 저장에 실패했습니다.'
             elif stage == 'Windows 자동 실행 등록':
-                code, hint = 'WINDOWS_STARTUP', 'DB 접속과 자격 증명 저장은 성공했지만 자동 실행 등록에 실패했습니다.'
+                code, hint = 'WINDOWS_STARTUP', 'DB 접속과 암호화 저장은 성공했지만 자동 실행 등록에 실패했습니다.'
             # Never display raw exceptions, URLs, hostnames or passwords.
             messagebox.showerror('연결 실패 · 상세 진단',
                 f'실패 단계: {stage}\n진단 코드: {code}\nSQLSTATE: {sqlstate or "없음"}\n\n{hint}\n\n이 진단 코드만 알려주세요. DB 주소는 공유하지 마세요.')

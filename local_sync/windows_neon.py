@@ -4,6 +4,8 @@ from pathlib import Path
 import subprocess
 import winreg
 import win32cred
+import win32crypt
+import tempfile
 
 ROOT = Path(__file__).resolve().parent
 TARGET = 'HWExcelNeon/Database'
@@ -11,11 +13,29 @@ RUN_KEY = r'Software\Microsoft\Windows\CurrentVersion\Run'
 RUN_NAME = 'HWExcelNeon'
 
 def save_url(url):
-    win32cred.CredWrite({'Type': win32cred.CRED_TYPE_GENERIC, 'TargetName': TARGET,
-        'UserName': 'Neon', 'CredentialBlob': url.encode('utf-16-le'),
-        'Persist': win32cred.CRED_PERSIST_LOCAL_MACHINE}, 0)
+    # DPAPI defaults to the current user; never use CRYPTPROTECT_LOCAL_MACHINE.
+    raw = url.encode('utf-8')
+    encrypted = win32crypt.CryptProtectData(raw, 'HWExcelNeon', None, None, None, 1)
+    if win32crypt.CryptUnprotectData(encrypted, None, None, None, 1)[1] != raw:
+        raise RuntimeError('Credential encryption verification failed')
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(dir=ROOT, prefix='.neon-', suffix='.tmp', delete=False) as file:
+            temporary = Path(file.name)
+            file.write(encrypted)
+            file.flush()
+            os.fsync(file.fileno())
+        os.replace(temporary, ROOT / 'neon-url.dpapi')
+        temporary = None
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
 
 def read_url():
+    path = ROOT / 'neon-url.dpapi'
+    if path.exists():
+        return win32crypt.CryptUnprotectData(path.read_bytes(), None, None, None, 1)[1].decode('utf-8')
+    # Preserve compatibility with successful installations of the previous version.
     blob = win32cred.CredRead(TARGET, win32cred.CRED_TYPE_GENERIC, 0)['CredentialBlob']
     return blob.decode('utf-16-le') if isinstance(blob, bytes) else blob
 
