@@ -1,78 +1,109 @@
-"""Poll for explicit app requests; read Excel files only after a request."""
+"""PC -> Neon direct sync. No HTTP receiver or Render token."""
 import getpass
 import json
 import os
 from pathlib import Path
 import re
 import time
-import requests
-from agent import sync_once, check_response, SyncError
+from urllib.parse import urlparse
+from sqlalchemy import text
+from agent import stable_read, resolve_excel, SyncError
+from cloud_store import Repository, ConflictError
+from sync_control import SyncControl
+from domain import ValidationError
+from classic_cloud.excel_prepare import prepare
+from classic_cloud.excel_corrections import load_review
 
 ROOT = Path(__file__).resolve().parent
+MODES = {'hw', 'hw86', 'pending_octa', 'pending_cpo', 'process15', 'process45'}
 
 def jobs(config):
-    url = config.get('server_url', '')
-    from urllib.parse import urlparse
-    parsed = urlparse(url)
-    if parsed.scheme != 'https' or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment or parsed.path not in ('', '/'):
-        raise ValueError('Invalid HTTPS server URL')
-    result = []
-    seen = set()
+    if config.get('transport') != 'neon-direct':
+        raise ValueError('Download the latest Neon direct package from the app.')
+    result, seen = [], set()
     for item in config.get('files', []):
-        source = item.get('source_id', '')
+        source, mode = item.get('source_id', ''), item.get('mode')
         path = Path(item.get('path', ''))
-        if not re.fullmatch(r'[A-Za-z0-9_-]{1,80}', source) or source in seen:
-            raise ValueError('Invalid or duplicate source ID')
+        if not re.fullmatch(r'[A-Za-z0-9_-]{1,80}', source) or source in seen or mode not in MODES:
+            raise ValueError('Invalid source configuration')
         if not path.is_absolute() or path.suffix.lower() != '.xlsx' or path.name.startswith('~$') or '*' in str(path.parent):
             raise ValueError('Invalid workbook path')
         seen.add(source)
-        result.append((item.get('label', source), {'server_url': url.rstrip('/'), 'source_id': source, 'excel_path': path}))
+        result.append({**item, 'path': path})
     if not result:
         raise ValueError('No workbook configured')
     return result
 
-def serve_once(config, token, session, sync=sync_once):
-    headers = {'Authorization': 'Bearer ' + token}
-    response = session.post(config['server_url'].rstrip('/') + '/v1/manual/claim',
-        headers=headers, timeout=(10, 60), allow_redirects=False)
-    request = check_response(response).get('request')
+def sync_file(repo, item, actor):
+    selected = resolve_excel(item['path'])
+    content = stable_read(selected)
+    current = repo.local_status(item['source_id'])
+    review = load_review(repo.engine, content, item['source_id']) if item['mode'] == 'process45' else None
+    state, previews, pending = prepare(content, item['source_id'], item['mode'], review=review)
+    if (current.get('file_hash') == state['file_hash']
+            and current.get('mapping_hash') == state['mapping_hash']
+            and current.get('pending_status') != 'conflict'):
+        return True, '변경 없음'
+    result = repo.ingest_local(item['source_id'], current['revision'],
+        {**state, 'filename': selected.name, 'import_method': 'pc-neon-direct', 'imported_by': actor},
+        previews, pending)
+    if result.get('conflicts'):
+        return False, 'Pending 충돌 확인 필요'
+    return True, '저장 완료 v' + str(result['revision'])
+
+def serve_once(config, repo, control, sync=sync_file):
+    items = jobs(config)
+    request = control.claim()
     if not request:
-        return
-    messages = []
-    failed = False
-    for label, job in jobs(config):
+        return None
+    messages, failed = [], False
+    for item in items:
         try:
-            message = sync(job, token, session)
-            failed = failed or '충돌' in message or '설정 필요' in message
-            messages.append(label + ': ' + message)
-        except (SyncError, OSError, ValueError, KeyError, TypeError) as exc:
+            success, message = sync(repo, item, request.get('actor', 'pc-neon-direct'))
+            failed = failed or not success
+        except (ValidationError, ConflictError, SyncError) as exc:
             failed = True
-            # SyncError messages contain no credentials.
-            message = str(exc) if isinstance(exc, SyncError) else '파일 또는 설정 확인 필요'
-            messages.append(label + ': ' + message)
+            message = str(exc)[:180]
+        except Exception:
+            failed = True
+            message = '파일 또는 DB 처리 실패. 기존 데이터와 연결 상태를 확인해주세요.'
+        messages.append(item.get('label', item['source_id']) + ': ' + message)
     summary = ' / '.join(messages)[:500]
-    result = {'request_id': request['request_id'], 'status': 'failed' if failed else 'done', 'summary': summary}
-    check_response(session.post(config['server_url'].rstrip('/') + '/v1/manual/result',
-        headers=headers, json=result, timeout=(10, 60), allow_redirects=False))
+    status = 'failed' if failed else 'done'
+    if not control.finish(request['request_id'], status, summary):
+        raise RuntimeError('Request completion could not be recorded')
     print(summary, flush=True)
+    return status
 
 def main():
     config = json.loads((ROOT / 'pc-sync.json').read_text(encoding='utf-8-sig'))
     jobs(config)
-    token = os.environ.get('LOCAL_SYNC_TOKEN') or getpass.getpass('Render SYNC_TOKEN (hidden): ')
-    if not re.fullmatch(r'[A-Za-z0-9_-]{43,}', token):
-        raise ValueError('Invalid sync token')
-    print('Waiting for app requests. Keep this window open. Excel is read only when the app requests it.', flush=True)
-    with requests.Session() as session:
+    url = os.environ.get('NEON_DATABASE_URL') or getpass.getpass('Neon Database URL (hidden): ')
+    parsed = urlparse(url)
+    if parsed.scheme not in ('postgres', 'postgresql', 'postgresql+psycopg') or not (parsed.hostname or '').endswith('.neon.tech'):
+        raise ValueError('A Neon PostgreSQL connection URL is required')
+    repo = Repository(url)
+    try:
+        with repo.engine.connect() as connection:
+            connection.execute(text('SELECT 1'))
+        control = SyncControl(repo.engine)
+        control.status()
+        print('Neon connected. Press Data Refresh in the app. Keep this window open; Ctrl+C stops it.', flush=True)
         while True:
             try:
-                serve_once(config, token, session)
-            except (requests.RequestException, SyncError, OSError, ValueError, KeyError, TypeError):
-                print('Request check failed. Check network/server/token. Retrying in 10 seconds.', flush=True)
-            time.sleep(10)
+                serve_once(config, repo, control)
+            except Exception:
+                # Never print exceptions containing a connection URL/password.
+                print('Neon request check failed. Check connection and app status.', flush=True)
+            time.sleep(30)
+    finally:
+        repo.engine.dispose()
 
 if __name__ == '__main__':
     try:
         main()
     except KeyboardInterrupt:
         print('Stopped.')
+    except Exception:
+        print('Startup failed. Check Neon Database URL, network and pc-sync.json. Credentials are not displayed.')
+        raise SystemExit(1)
