@@ -1,12 +1,12 @@
 """Apply explicitly reviewed, file-hash-bound S/N corrections without editing files."""
 from hashlib import sha256
 from openpyxl.utils.cell import coordinate_from_string, column_index_from_string
-from sqlalchemy import text
+from sqlalchemy import text, inspect
 from domain import ValidationError
 
 def load_review(engine, content, source_id):
     with engine.connect() as connection:
-        if connection.execute(text("SELECT to_regclass('cloud_excel_import_corrections')")).scalar() is None:
+        if not inspect(connection).has_table('cloud_excel_import_corrections'):
             return None
         return connection.execute(text(
             'SELECT payload FROM cloud_excel_import_corrections WHERE file_hash=:hash AND source_id=:source'

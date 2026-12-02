@@ -71,6 +71,8 @@ def create_app(repository=None, token=None, source_id=None, mapping=None, source
     # Dedicated authenticated source for the five-sheet 45-unit workbook.
     # Explicit administrator configurations take precedence.
     configurations.setdefault('process-45', {'mode': 'process45'})
+    configurations.setdefault('hw-15', {'mode': 'hw'})
+    configurations.setdefault('pending-excel', {'mode': 'pending_octa'})
 
     def source_config(request):
         selected = request.headers.get('x-sync-source', source_id)
@@ -81,7 +83,9 @@ def create_app(repository=None, token=None, source_id=None, mapping=None, source
         if config.get('mode') == 'pending_cpo':versions['cpo_parser'] = CPO_SCHEMA
         if config.get('mode') == 'hw86':versions['hw86_parser'] = HW86_SCHEMA
         if config.get('mode') == 'process15':versions['process_parser'] = PROCESS_SCHEMA
-        if config.get('mode') == 'process45':versions['process45_parser'] = PROCESS45_SCHEMA
+        if config.get('mode') == 'process45':
+            versions['process45_parser'] = PROCESS45_SCHEMA
+            versions['review_support'] = 1
         version = hashlib.sha256(json.dumps(versions, sort_keys=True).encode()).hexdigest()
         return selected, config, version
 
@@ -148,7 +152,9 @@ def create_app(repository=None, token=None, source_id=None, mapping=None, source
                 hw86 = await run_in_threadpool(parse_hw86, content)
                 previews, pending, warning = {}, None, None
             elif mapping.get('mode') == 'process45':
-                process = await run_in_threadpool(parse_process45, content)
+                from classic_cloud.excel_corrections import load_review
+                review = await run_in_threadpool(load_review, repository.engine, content, source_id)
+                process = await run_in_threadpool(parse_process45, content, review)
                 previews, pending, warning = {}, None, None
             elif mapping.get('mode') == 'process15':
                 process = await run_in_threadpool(parse_process, content)

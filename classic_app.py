@@ -74,6 +74,13 @@ else:
     hw_unit='A6 BP-04'
     st.caption('8.6G · A6 BP-04')
 
+if mode=='postgres':
+    from classic_cloud.pc_sync import login_request, setup as pc_setup
+    login_request(settings, database)
+    if st.sidebar.toggle('PC Excel 연결 설정', key='pc_excel_setup'):
+        pc_setup(settings, database)
+        st.stop()
+
 if mode=='postgres' and st.sidebar.toggle('관리자 Excel 가져오기', key='admin_excel_open'):
     from classic_cloud.excel_import import render
     render(settings)
@@ -84,13 +91,17 @@ try:
 except Exception:
     st.error('동기화 데이터를 읽지 못했습니다. DB 연결과 cloud_local_excel 테이블의 조회 권한을 확인해주세요.');st.stop()
 
-@st.fragment
+@st.fragment(run_every=3 if st.session_state.get('_pc_wait_request') else None)
 def sync_status_panel():
     if mode=='postgres':
         try:
             request=SyncControl(database.engine).status()
             if request:
                 render_sync_status(request,compact=True)
+            waiting = st.session_state.get('_pc_wait_request')
+            if waiting and (request.get('request_id') != waiting or request.get('status') not in ('pending', 'running')):
+                st.session_state.pop('_pc_wait_request', None)
+                st.rerun(scope='app')
         except Exception:
             pass
 
@@ -125,10 +136,11 @@ with st.sidebar:
     pages=['PENDING 현황','PENDING List REV관리','설비 H/W 이력관리']
     if generation=='6G':pages.append('H/W · 공정 Map')
     page=cards('화면 선택',pages,'classic_page')
-    # A button interaction reruns the app and reads one fresh snapshot.
-    st.button('데이터 새로고침', key='classic_refresh_data', help='DB에 저장된 최신 데이터를 다시 불러옵니다. Excel 파일을 업로드하는 기능은 아닙니다.')
+    if st.button('데이터 새로고침', key='classic_refresh_data', disabled=mode!='postgres', help='연결된 PC에서 최신 Excel을 읽어 DB와 화면을 갱신합니다. PC 연결 프로그램이 실행 중이어야 합니다.'):
+        st.session_state['_pc_request_login'] = True
+        st.rerun()
     sync_status_panel()
-    st.caption('자동 주기 갱신을 사용하지 않습니다. 최신 데이터는 데이터 새로고침으로 확인해주세요.')
+    st.caption('새로고침 요청 시에만 PC Excel을 가져옵니다. PC 연결 프로그램이 켜져 있어야 합니다.')
 
 if page=='PENDING 현황':
     st.header(generation+' · PENDING 현황')
