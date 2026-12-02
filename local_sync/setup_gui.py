@@ -57,7 +57,11 @@ def main():
                 conn.execute(text('SELECT 1'))
             stage = 'Windows 암호화 파일 저장'
             events.put(('stage', '3/5 · ' + stage))
-            save_url(url)
+            def credential_progress(message):
+                nonlocal stage
+                stage = 'Windows 암호화 파일 저장 / ' + message
+                events.put(('stage', message))
+            save_url(url, progress=credential_progress)
             stage = 'Windows 자동 실행 등록'
             events.put(('stage', '4/5 · ' + stage))
             enable()
@@ -84,13 +88,17 @@ def main():
                     code, hint = 'DB_TLS', '암호화 연결 확인에 실패했습니다. SSL 설정과 사내 네트워크를 확인해주세요.'
                 elif 'invalid dsn' in detail or 'invalid connection option' in detail:
                     code, hint = 'DB_OPTIONS', '접속 주소의 옵션 형식이 올바르지 않습니다.'
-            elif stage == 'Windows 암호화 파일 저장':
+            elif stage.startswith('Windows 암호화 파일 저장'):
                 code, hint = 'WINDOWS_DPAPI', 'DB 접속은 성공했지만 Windows 암호화 파일 저장에 실패했습니다.'
             elif stage == 'Windows 자동 실행 등록':
                 code, hint = 'WINDOWS_STARTUP', 'DB 접속과 암호화 저장은 성공했지만 자동 실행 등록에 실패했습니다.'
+            winerror = getattr(original, 'winerror', None)
+            if not isinstance(winerror, int) and getattr(original, 'args', ()) and isinstance(original.args[0], int):
+                winerror = original.args[0]
+            winerror = str(winerror) if isinstance(winerror, int) else '없음'
             # Never display raw exceptions, URLs, hostnames or passwords.
             outcome = ('error',
-                f'실패 단계: {stage}\n진단 코드: {code}\nSQLSTATE: {sqlstate or "없음"}\n\n{hint}\n\n이 진단 코드만 알려주세요. DB 주소는 공유하지 마세요.')
+                f'실패 단계: {stage}\n진단 코드: {code}\nSQLSTATE: {sqlstate or "없음"}\nWindows 오류 번호: {winerror}\n\n{hint}\n\n이 진단 코드만 알려주세요. DB 주소는 공유하지 마세요.')
         finally:
             events.put(('stage', '5/5 · 연결 정리'))
             try:

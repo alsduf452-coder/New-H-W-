@@ -12,19 +12,27 @@ TARGET = 'HWExcelNeon/Database'
 RUN_KEY = r'Software\Microsoft\Windows\CurrentVersion\Run'
 RUN_NAME = 'HWExcelNeon'
 
-def save_url(url):
+def save_url(url, progress=None):
+    report = progress or (lambda message: None)
     # DPAPI defaults to the current user; never use CRYPTPROTECT_LOCAL_MACHINE.
     raw = url.encode('utf-8')
+    report('3-1 · Windows 암호화 호출 (CryptProtectData)')
     encrypted = win32crypt.CryptProtectData(raw, 'HWExcelNeon', None, None, None, 1)
+    report('3-2 · 복호화 검증 (CryptUnprotectData)')
     if win32crypt.CryptUnprotectData(encrypted, None, None, None, 1)[1] != raw:
         raise RuntimeError('Credential encryption verification failed')
     temporary = None
     try:
+        report('3-3 · 로컬 임시 파일 생성')
         with tempfile.NamedTemporaryFile(dir=ROOT, prefix='.neon-', suffix='.tmp', delete=False) as file:
             temporary = Path(file.name)
+            report('3-4 · 암호화된 내용 쓰기')
             file.write(encrypted)
+            report('3-5 · 쓰기 버퍼 반영')
             file.flush()
+            report('3-6 · 디스크 저장 완료 대기 (fsync)')
             os.fsync(file.fileno())
+        report('3-7 · 암호화 파일 교체')
         os.replace(temporary, ROOT / 'neon-url.dpapi')
         temporary = None
     finally:
