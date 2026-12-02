@@ -71,7 +71,7 @@ def main():
                 code, hint = 'WINDOWS_STARTUP', 'DB 접속과 자격 증명 저장은 성공했지만 자동 실행 등록에 실패했습니다.'
             # Never display raw exceptions, URLs, hostnames or passwords.
             messagebox.showerror('연결 실패 · 상세 진단',
-                f'실패 단계: {stage}\\n진단 코드: {code}\\nSQLSTATE: {sqlstate or "없음"}\\n\\n{hint}\\n\\n이 진단 코드만 알려주세요. DB 주소는 공유하지 마세요.')
+                f'실패 단계: {stage}\n진단 코드: {code}\nSQLSTATE: {sqlstate or "없음"}\n\n{hint}\n\n이 진단 코드만 알려주세요. DB 주소는 공유하지 마세요.')
         finally:
             if repo is not None:
                 repo.engine.dispose()
