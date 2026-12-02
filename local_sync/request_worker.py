@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import re
 import time
+import sys
 from urllib.parse import urlparse
 from sqlalchemy import text
 from agent import stable_read, resolve_excel, SyncError
@@ -72,7 +73,8 @@ def serve_once(config, repo, control, sync=sync_file):
     status = 'failed' if failed else 'done'
     if not control.finish(request['request_id'], status, summary):
         raise RuntimeError('Request completion could not be recorded')
-    print(summary, flush=True)
+    if sys.stdout is not None:
+        print(summary, flush=True)
     return status
 
 def main():

@@ -59,11 +59,12 @@ def setup(settings, database):
         {**item, 'mode': modes[item['source_id']]} for item in config['files']]}
     st.success('Neon 직접 연결 버전 · Render 토큰이 필요하지 않습니다.')
     st.dataframe([{'종류': item['label'], '파일 경로': item['path']} for item in config['files']], hide_index=True)
-    st.markdown('1. 아래 연결 프로그램을 내려받아 PC의 로컬 폴더에 압축 해제합니다.\n'
-                '2. Python 3.12 설치 후 install.bat을 실행합니다. 이전 버전 사용자도 다시 실행해주세요.\n'
-                '3. start-request.bat 실행 후 Neon Database URL을 입력합니다. 앱 Secrets의 [database] url에 사용한 주소이며 따옴표 없이 입력합니다. 입력값은 화면에 표시되지 않습니다.\n'
-                '4. 이 창을 켜 둔 상태에서 앱의 데이터 새로고침을 누릅니다.')
-    st.caption('Q: 드라이브에 접근 가능한 Windows 계정에서 실행해주세요. 다른 예약 동기화 프로그램과 동시에 실행하지 마세요. DB 주소는 비밀번호를 포함합니다. 이 대화에 보내지 마세요. ZIP에는 DB 주소가 포함되지 않습니다.')
+    st.markdown('1. 새 ZIP을 내려받아 압축을 모두 해제합니다.\n'
+                '2. Python 3.12가 설치된 PC에서 **setup.bat을 더블클릭**합니다. PowerShell 명령 입력은 필요 없습니다.\n'
+                '3. 설정 창에 Neon 전체 DB 주소를 입력하고 **연결 확인 · 자동 실행 시작**을 누릅니다.\n'
+                '4. 다음 Windows 로그인부터 자동 실행됩니다. 이후에는 앱에서 데이터 새로고침만 누르세요.')
+    st.caption('프로그램은 사용자 로컬 폴더에 설치됩니다. DB 주소는 Windows 자격 증명 관리자에 보관하며 ZIP에는 넣지 않습니다. 기존 실행 중인 연결 프로그램은 먼저 종료해주세요.')
+    st.caption('PC가 켜져 있고 Windows에 로그인되어 있어야 하며, 해당 계정에서 Q: 드라이브에 접근할 수 있어야 합니다. settings.bat에서 자동 실행을 중지할 수 있습니다.')
     project = Path(__file__).resolve().parents[1]
     root = project / 'local_sync'
     output = BytesIO()
@@ -71,6 +72,10 @@ def setup(settings, database):
         for name in ('agent.py', 'install-request.bat', 'start-request.bat'):
             target = 'install.bat' if name == 'install-request.bat' else name
             archive.writestr(target, (root / name).read_bytes())
+        for name in ('windows_neon.py', 'background_neon.py', 'setup_gui.py', 'setup_bootstrap.py'):
+            archive.writestr(name, (root / name).read_bytes())
+        archive.writestr('setup.bat', (root / 'setup-neon.bat').read_bytes())
+        archive.writestr('settings.bat', (root / 'settings-neon.bat').read_bytes())
         archive.writestr('request_worker.py', (root / 'request_worker.py').read_bytes())
         archive.writestr('requirements.txt', (root / 'requirements-neon.txt').read_bytes())
         for name in ('cloud_store.py', 'sync_control.py', 'domain.py', 'excel_sync.py',
@@ -80,4 +85,4 @@ def setup(settings, database):
                      'classic_cloud/excel_corrections.py'):
             archive.writestr(name, (project / name).read_bytes())
         archive.writestr('pc-sync.json', json.dumps(config, ensure_ascii=False, indent=2))
-    st.download_button('PC 연결 프로그램 다운로드 · Neon 직접 연결', output.getvalue(), 'pc-excel-neon-direct.zip', 'application/zip')
+    st.download_button('PC 자동 연결 설치파일 다운로드', output.getvalue(), 'pc-excel-neon-background.zip', 'application/zip')
