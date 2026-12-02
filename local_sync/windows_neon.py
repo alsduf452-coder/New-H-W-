@@ -5,7 +5,7 @@ import subprocess
 import winreg
 import win32cred
 import win32crypt
-import tempfile
+import time
 
 ROOT = Path(__file__).resolve().parent
 TARGET = 'HWExcelNeon/Database'
@@ -23,9 +23,13 @@ def save_url(url, progress=None):
         raise RuntimeError('Credential encryption verification failed')
     temporary = None
     try:
-        report('3-3 · 로컬 임시 파일 생성')
-        with tempfile.NamedTemporaryFile(dir=ROOT, prefix='.neon-', suffix='.tmp', delete=False) as file:
-            temporary = Path(file.name)
+        report('3-3a · 저장 파일명 준비')
+        # Use an exclusive normal file open, without tempfile's name generation.
+        candidate = ROOT / f'.neon-{os.getpid()}-{time.time_ns()}.tmp'
+        report('3-3b · 로컬 파일 열기 (일반 파일 생성)')
+        with candidate.open('xb') as file:
+            # Only clean up a file that this invocation successfully created.
+            temporary = candidate
             report('3-4 · 암호화된 내용 쓰기')
             file.write(encrypted)
             report('3-5 · 쓰기 버퍼 반영')
