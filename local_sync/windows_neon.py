@@ -5,12 +5,13 @@ import subprocess
 import winreg
 import win32cred
 import win32crypt
-import time
 
 ROOT = Path(__file__).resolve().parent
 TARGET = 'HWExcelNeon/Database'
 RUN_KEY = r'Software\Microsoft\Windows\CurrentVersion\Run'
 RUN_NAME = 'HWExcelNeon'
+CONFIG_KEY = r'Software\HWExcelNeon'
+CONFIG_VALUE = 'DatabaseUrlDPAPI'
 
 def save_url(url, progress=None):
     report = progress or (lambda message: None)
@@ -21,29 +22,30 @@ def save_url(url, progress=None):
     report('3-2 · 복호화 검증 (CryptUnprotectData)')
     if win32crypt.CryptUnprotectData(encrypted, None, None, None, 1)[1] != raw:
         raise RuntimeError('Credential encryption verification failed')
-    temporary = None
-    try:
-        report('3-3a · 저장 파일명 준비')
-        # Use an exclusive normal file open, without tempfile's name generation.
-        candidate = ROOT / f'.neon-{os.getpid()}-{time.time_ns()}.tmp'
-        report('3-3b · 로컬 파일 열기 (일반 파일 생성)')
-        with candidate.open('xb') as file:
-            # Only clean up a file that this invocation successfully created.
-            temporary = candidate
-            report('3-4 · 암호화된 내용 쓰기')
-            file.write(encrypted)
-            report('3-5 · 쓰기 버퍼 반영')
-            file.flush()
-            report('3-6 · 디스크 저장 완료 대기 (fsync)')
-            os.fsync(file.fileno())
-        report('3-7 · 암호화 파일 교체')
-        os.replace(temporary, ROOT / 'neon-url.dpapi')
-        temporary = None
-    finally:
-        if temporary is not None:
-            temporary.unlink(missing_ok=True)
+    # Store only user-bound ciphertext; no temporary credential file is needed.
+    report('3-3 · 사용자 레지스트리에 암호화 정보 저장')
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, CONFIG_KEY) as key:
+        winreg.SetValueEx(key, CONFIG_VALUE, 0, winreg.REG_BINARY, encrypted)
+    report('3-4 · 저장된 연결정보 읽기 검증')
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, CONFIG_KEY) as key:
+        saved, kind = winreg.QueryValueEx(key, CONFIG_VALUE)
+    if kind != winreg.REG_BINARY or saved != encrypted:
+        raise RuntimeError('Credential storage verification failed')
+    if win32crypt.CryptUnprotectData(saved, None, None, None, 1)[1] != raw:
+        raise RuntimeError('Stored credential decryption verification failed')
 
 def read_url():
+    # Only a missing registry value falls back to older installations.
+    # Corrupt or inaccessible current credentials must not silently use an old DB.
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, CONFIG_KEY) as key:
+            encrypted, kind = winreg.QueryValueEx(key, CONFIG_VALUE)
+    except FileNotFoundError:
+        pass
+    else:
+        if kind != winreg.REG_BINARY:
+            raise RuntimeError('Invalid credential storage type')
+        return win32crypt.CryptUnprotectData(encrypted, None, None, None, 1)[1].decode('utf-8')
     path = ROOT / 'neon-url.dpapi'
     if path.exists():
         return win32crypt.CryptUnprotectData(path.read_bytes(), None, None, None, 1)[1].decode('utf-8')
