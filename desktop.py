@@ -118,6 +118,9 @@ def launch():
         s.bind(('127.0.0.1',0))
         port=s.getsockname()[1]
     os.environ['HW_LOCAL_TOKEN']=secrets.token_urlsafe(32)
+    url=f'http://127.0.0.1:{port}/?key='+os.environ['HW_LOCAL_TOKEN']
+    if '--browser-test' in sys.argv:
+        print('TEST_URL='+url,flush=True)
     def show():
         for i in range(120):
             try:
@@ -125,15 +128,24 @@ def launch():
             except OSError:
                 time.sleep(.25)
                 continue
-            webbrowser.open(f'http://127.0.0.1:{port}/?key='+os.environ['HW_LOCAL_TOKEN'])
+            print('브라우저가 열리지 않으면 이 PC에서 아래 주소를 여세요. 주소는 공유하지 마세요.\n'+url,flush=True)
+            webbrowser.open(url)
             return
-    threading.Thread(target=show,daemon=True).start()
+    if '--browser-test' not in sys.argv:
+        threading.Thread(target=show,daemon=True).start()
     sys.argv=['streamlit','run',str(Path(__file__).resolve()),'--server.address=127.0.0.1',f'--server.port={port}','--server.headless=true','--server.fileWatcherType=none','--browser.gatherUsageStats=false','--global.developmentMode=false']
     cli.main()
 
 if st.runtime.exists() is False:
     if '--verify' in sys.argv: verify()
-    else: launch()
+    else:
+        try:
+            launch()
+        except (Exception, SystemExit) as exc:
+            if isinstance(exc,SystemExit) and not exc.code: raise
+            import ctypes
+            ctypes.windll.user32.MessageBoxW(0, '시작 실패 · '+type(exc).__name__+'\n폴더 안의 Diagnose.cmd로 실행해 오류를 확인하세요.', 'HWDesktop',16)
+            raise
     sys.exit()
 
 st.set_page_config(page_title='양산 설비 통합 관리',layout='wide')
