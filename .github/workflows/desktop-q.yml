@@ -2,7 +2,7 @@ name: Windows desktop
 on:
   push:
     branches: [desktop-q-20261214]
-    paths: [desktop_build.bat, desktop_*.py]
+    paths: [desktop_build.bat, desktop_smoke.py]
   workflow_dispatch:
 permissions:
   contents: read
@@ -18,5 +18,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: HWDesktop
-          path: dist/HWDesktop.exe
+          path: dist/HWDesktop/
           if-no-files-found: error
