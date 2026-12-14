@@ -30,12 +30,12 @@ with tempfile.TemporaryDirectory() as d:
                 page.goto(match[1])
                 try:
                     page.get_by_text('Q 드라이브 원본 설정',exact=True).first.wait_for(timeout=30000)
-                    assert page.locator('input').count()>=7
-                    assert page.get_by_text('최신 Data 새로고침',exact=True).first.is_visible()
+                    page.locator('input').nth(6).wait_for(state='attached',timeout=30000)
+                    page.get_by_text('최신 Data 새로고침',exact=True).first.wait_for(timeout=30000)
                     assert not page.locator('[data-testid="stException"]').count()
                     print('Desktop browser checks passed')
                 except Exception:
-                    print(page.locator('body').inner_text()[:1200])
+                    print(ascii(page.locator('body').inner_text()[:1200]))
                     raise
                 finally: browser.close()
         finally:
