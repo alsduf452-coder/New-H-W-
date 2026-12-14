@@ -139,6 +139,16 @@ if st.runtime.exists() is False:
 st.set_page_config(page_title='양산 설비 통합 관리',layout='wide')
 if not secrets.compare_digest(st.query_params.get('key','').encode(),os.environ['HW_LOCAL_TOKEN'].encode()): st.stop()
 st.markdown(STYLE,unsafe_allow_html=True)
+st.markdown("""<style>
+[data-testid="stSidebar"] [data-testid="stExpander"] details {background:#f4f8fc!important;border:1px solid #9eb3c8!important;border-radius:9px;overflow:hidden;color-scheme:light}
+[data-testid="stSidebar"] [data-testid="stExpander"] summary {background:#294861!important;color:white!important}
+[data-testid="stSidebar"] [data-testid="stExpander"] summary * {color:white!important}
+[data-testid="stSidebar"] [data-testid="stExpander"] :is(label,label *,[data-testid="stCaptionContainer"],[data-testid="stCaptionContainer"] *) {color:#193954!important;opacity:1!important;font-size:14px!important;line-height:1.5!important}
+[data-testid="stSidebar"] [data-testid="stExpander"] label * {font-weight:600!important}
+[data-testid="stSidebar"] [data-testid="stExpander"] [data-baseweb="input"] {border:1px solid #778da3!important;background:white!important;border-radius:7px}
+[data-testid="stSidebar"] [data-testid="stExpander"] [data-baseweb="input"]:focus-within {border-color:#1467ad!important;box-shadow:0 0 0 2px #a3d2fa!important}
+[data-testid="stSidebar"] [data-testid="stExpander"] :is([data-baseweb="base-input"],input) {background:white!important;color:#102d47!important;-webkit-text-fill-color:#102d47!important;caret-color:#102d47}
+</style>""",unsafe_allow_html=True)
 st.title('양산 설비 통합 관리')
 with st.sidebar:
     generation=cards('설비 세대',['6G','8G'],'classic_generation',True)
