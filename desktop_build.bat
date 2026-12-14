@@ -1,4 +1,5 @@
 @echo off
+rem Windows desktop - Q drive settings contrast update
 setlocal
 cd /d "%~dp0"
 python -m venv .desktop-build || exit /b 1
