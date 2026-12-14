@@ -49,6 +49,43 @@ def refresh(label,path,old):
     if stamp(p)!=a or lock.exists() or latest(path)[0]!=p: raise ValueError('파일이 변경되었습니다.')
     return dict(rank=rank,state=state,previews=previews,revision=(old or {}).get('revision',0)+1,name=p.name)
 
+def hw_fixture():
+    from io import BytesIO
+    from openpyxl import Workbook
+    book=Workbook();s=book.active;s.title='이력'
+    headers=['Chamber','일자','변경이력','Diffuser','Backing Plate','Susceptor','Shadow Frame','RFG','Matcher','Reactor','Generator']
+    for col,value in enumerate(headers,2): s.cell(3,col,value)
+    for index,chamber in enumerate('ABCDE',4):
+        s.cell(index,2,chamber);s.cell(index,3,'2000-01-01')
+        for col in range(5,13):s.cell(index,col,f'SAMPLE-{chamber}-{col}')
+    s['D4']='sample setup';s.merge_cells('D4:D8')
+    s['B9']='D';s['C9']='2000-02-01';s['D9']='sample replacement';s['E9']='SAMPLE-REPLACED'
+    for name in ['Spacing','Diff Flatness','Susc Flatness']:
+        s=book.create_sheet(name);spacing=name=='Spacing'
+        for index,chamber in enumerate('ABCDE'):
+            c=(2 if spacing else 3)+9*index
+            s.cell(3 if spacing else 4,c,'PC_'+chamber)
+            anchors=[7] if spacing else [5,14]
+            for r in anchors:
+                s.cell(r,c,'Date');s.cell(r,c+1,'2000-01-01')
+                s.cell(r+1,c,'Diff. S/N');s.cell(r+1,c+1,'SAMPLE-D')
+                s.cell(r+1,c+3,'Susc. S/N');s.cell(r+1,c+4,'SAMPLE-S')
+                if spacing:
+                    s.cell(r-1,c,'sample spacing')
+                    labels=[['①','⑥','②'],['⑨','⑤','⑦'],['④','⑧','③']]
+                    for i in range(3):
+                        for j in range(3):
+                            s.cell(r+3+2*i,c+1+2*j,labels[i][j])
+                            s.cell(r+4+2*i,c+1+2*j,10*i+j)
+                else:
+                    s.cell(r+2,c,'sample flatness')
+                    for i in range(5):
+                        for j in range(7):
+                            if name=='Susc Flatness' and r==5 and j==3:continue
+                            s.cell(r+3+i,c+j,-(10*i+j))
+    out=BytesIO();book.save(out);return out.getvalue()
+
+
 def verify():
     with tempfile.TemporaryDirectory() as folder:
         p=Path(folder)/'test_v00_20260515.xlsx'
@@ -62,6 +99,17 @@ def verify():
             except ValueError: pass
             else: raise AssertionError('invalid workbook accepted')
         assert q.read_bytes()==p.read_bytes()==b'invalid'
+        original=hw_fixture()
+        q.write_bytes(original)
+        snapshot=refresh('15호기 H/W',p,None)
+        hw=snapshot['previews']['__hw_data__']
+        assert len(hw['history'])==6 and hw['measurements']
+        assert hw['installed']['D']['Diffuser']['sn']=='SAMPLE-REPLACED'
+        assert q.read_bytes()==original
+        q.unlink()
+        try: refresh('15호기 H/W',p,snapshot)
+        except ValueError as e: assert '이전 버전' in str(e)
+        else: raise AssertionError('downgrade')
     print('Verification passed')
 
 def launch():
@@ -116,7 +164,9 @@ with st.sidebar.expander('Q 드라이브 원본 설정',expanded=not saved):
             st.rerun()
 if st.sidebar.button('최신 Data 새로고침',type='primary',disabled=not saved):
     for label,path in saved.items():
-        if paths.get(label)!=path: continue
+        if paths.get(label)!=path:
+            st.warning(label+' · 변경한 경로를 먼저 저장하세요.')
+            continue
         with st.spinner(label+' 확인 중'):
             try: cache[label]=refresh(label,Path(path),cache.get(label))
             except Exception as err:
