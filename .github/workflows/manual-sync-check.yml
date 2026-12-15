@@ -1,0 +1,17 @@
+name: Manual sync checks
+on:
+  push:
+    branches: [verify-manual-sync-1215]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt pytest httpx
+      - run: python -m compileall -q classic_app.py local_sync classic_cloud sync_control.py
+      - run: python -m pytest -q tests/test_request_worker.py tests/test_manual_progress.py tests/test_admin_excel_import.py tests/test_manual_sync.py
