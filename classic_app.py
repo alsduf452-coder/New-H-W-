@@ -1,7 +1,5 @@
 """Separate HW-25-style app. Existing app.py and ingestion server remain unchanged."""
-from datetime import datetime
 from pathlib import Path
-from zoneinfo import ZoneInfo
 import streamlit as st
 from classic_cloud.reader import SnapshotReader
 from sync_control import SyncControl
@@ -11,6 +9,20 @@ from classic_cloud.visuals import STYLE, cards
 
 st.set_page_config(page_title='양산 설비 통합 관리 · Excel 연동', page_icon='🔷', layout='wide')
 st.markdown(STYLE,unsafe_allow_html=True)
+st.markdown("""
+<style>
+[data-testid="stSidebar"] .st-key-sidebar_sync_status [data-testid="stExpander"] details {
+    background: #fff !important;
+}
+[data-testid="stSidebar"] .st-key-sidebar_sync_status [data-testid="stExpander"] summary {
+    background: #edf3f8 !important;
+}
+[data-testid="stSidebar"] .st-key-sidebar_sync_status [data-testid="stExpander"] details * {
+    color: #000 !important;
+    opacity: 1 !important;
+}
+</style>
+""", unsafe_allow_html=True)
 st.title('양산 설비 통합 관리')
 st.caption('CLASSIC-CLOUD-04 · Soft Slate · Excel 자동 연동 · 조회 전용')
 try:
@@ -105,23 +117,6 @@ def sync_status_panel():
         except Exception:
             pass
 
-    current=initial
-    st.caption('최근 수신 · 한국 시간')
-    received=[(generation+' PENDING',current['pending'])]
-    received.append((hw_unit+' H/W',current['hw']))
-    if generation=='6G':received.append((hw_unit+' 공정 Map',current.get('process',{})))
-    for label,snapshot in received:
-        state=snapshot.get('state',{})
-        stamp=state.get('received_at')
-        if stamp:
-            try:stamp=datetime.fromisoformat(stamp).astimezone(ZoneInfo('Asia/Seoul')).strftime('%m/%d %H:%M')
-            except ValueError:pass
-            st.caption(f'{label} · {stamp} · v{snapshot["revision"]}')
-        else:st.caption(label+' · 수신 대기')
-        if state.get('warning'):st.warning(label+': '+state['warning'])
-        if state.get('pending_status')=='conflict':
-            st.warning('기존 앱 DB 반영에 충돌이 있습니다. 새 앱은 가장 최근 수신한 Excel 스냅샷을 표시합니다. 기존 앱의 충돌 내역을 별도로 확인해주세요.')
-
 with st.sidebar:
     # Packaged transparent symbol; no external image request.
     symbol_uri = (Path(__file__).parent / 'classic_cloud/assets/hniruja_symbol.datauri').read_text(encoding='utf-8').strip()
@@ -139,8 +134,8 @@ with st.sidebar:
     if st.button('데이터 새로고침', key='classic_refresh_data', disabled=mode!='postgres', help='연결된 PC에서 최신 Excel을 읽어 DB와 화면을 갱신합니다. PC 연결 프로그램이 실행 중이어야 합니다.'):
         st.session_state['_pc_request_login'] = True
         st.rerun()
-    sync_status_panel()
-    st.caption('새로고침 요청 시에만 PC Excel을 가져옵니다. PC 연결 프로그램이 켜져 있어야 합니다.')
+    with st.container(key='sidebar_sync_status'):
+        sync_status_panel()
 
 if page=='PENDING 현황':
     st.header(generation+' · PENDING 현황')
