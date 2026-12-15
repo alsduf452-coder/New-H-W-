@@ -3,7 +3,7 @@ from pathlib import Path
 import streamlit as st
 from classic_cloud.reader import SnapshotReader
 from sync_control import SyncControl
-from classic_cloud.sync_status import render_sync_status
+from classic_cloud.sync_status import render_pc_status
 from classic_cloud import model, views, hw86_views, process_views, process45_views
 from classic_cloud.visuals import STYLE, cards
 
@@ -107,15 +107,19 @@ except Exception:
 def sync_status_panel():
     if mode=='postgres':
         try:
-            request=SyncControl(database.engine).status()
-            if request:
-                render_sync_status(request,compact=True)
+            control=SyncControl(database.engine)
+            request=control.status()
+            try:
+                pc=control.pc_status()
+            except Exception:
+                pc={}
+            render_pc_status(request,pc)
             waiting = st.session_state.get('_pc_wait_request')
             if waiting and (request.get('request_id') != waiting or request.get('status') not in ('pending', 'running')):
                 st.session_state.pop('_pc_wait_request', None)
                 st.rerun(scope='app')
         except Exception:
-            pass
+            st.caption('PC 동기화 상태 조회 실패')
 
 with st.sidebar:
     # Packaged transparent symbol; no external image request.

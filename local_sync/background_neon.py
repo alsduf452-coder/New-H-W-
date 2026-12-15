@@ -1,4 +1,4 @@
-"""No-console Neon worker; credentials remain in Windows Credential Manager."""
+"""No-console Neon worker; manual requests only."""
 import json
 import time
 import win32api
@@ -15,8 +15,6 @@ def run():
         win32api.CloseHandle(mutex)
         return
     repo = None
-    def status(code):
-        (ROOT / 'background-status.txt').write_text(time.strftime('%Y-%m-%d %H:%M:%S') + ' ' + code, encoding='utf-8')
     try:
         config = json.loads((ROOT / 'pc-sync.json').read_text(encoding='utf-8-sig'))
         jobs(config)
@@ -26,19 +24,16 @@ def run():
                     repo = Repository(read_url())
                     with repo.engine.connect() as conn:
                         conn.execute(text('SELECT 1'))
-                result = serve_once(config, repo, SyncControl(repo.engine))
-                status(result or 'connected_waiting')
+                    control = SyncControl(repo.engine)
+                serve_once(config, repo, control)
             except Exception:
-                status('connection_or_sync_error')
                 if repo is not None:
                     repo.engine.dispose()
                     repo = None
-            for _ in range(30):
+            for _ in range(5):
                 if (ROOT / 'stop.flag').exists():
                     break
                 time.sleep(1)
-    except Exception:
-        status('configuration_error')
     finally:
         if repo is not None:
             repo.engine.dispose()

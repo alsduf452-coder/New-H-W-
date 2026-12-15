@@ -85,4 +85,4 @@ def setup(settings, database):
                      'classic_cloud/excel_corrections.py'):
             archive.writestr(name, (project / name).read_bytes())
         archive.writestr('pc-sync.json', json.dumps(config, ensure_ascii=False, indent=2))
-    st.download_button('PC 자동 연결 설치파일 다운로드', output.getvalue(), 'pc-excel-neon-background.zip', 'application/zip')
+    st.download_button('PC 자동 연결 설치파일 다운로드', output.getvalue(), 'pc-excel-neon-manual-v2.zip', 'application/zip')

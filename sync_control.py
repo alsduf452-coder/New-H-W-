@@ -54,3 +54,22 @@ class SyncControl:
         if p.get('request_id')!=request_id or p.get('status')!='running':return False
         p.update(status=status,summary=summary[:500],finished_at=time.time() if now is None else now)
         return self._save(version,p)
+
+    def report(self, request_id, files):
+        version,p=self._read()
+        if p.get('request_id')==request_id and p.get('status')=='running':
+            p.update(files=files,progress_at=time.time())
+            self._save(version,p)
+
+    def heartbeat(self, labels):
+        from sqlalchemy.dialects.postgresql import insert as pg_insert
+        stmt=pg_insert(self.table).values(id='pc-heartbeat',version=1,
+            payload={'seen':time.time(),'labels':labels})
+        with self.engine.begin() as conn:
+            conn.execute(stmt.on_conflict_do_update(index_elements=['id'],
+                set_={'payload':stmt.excluded.payload}))
+
+    def pc_status(self):
+        with self.engine.connect() as conn:
+            return conn.execute(select(self.table.c.payload).where(
+                self.table.c.id=='pc-heartbeat')).scalar() or {}

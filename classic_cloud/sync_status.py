@@ -79,3 +79,45 @@ def render_sync_status(request, compact=False):
     )
     with st.expander('상세 보기'):
         st.text(request.get('summary') or LABELS.get(status, '상세 결과 없음'))
+
+def render_pc_status(request, pc):
+    import time
+    now=time.time()
+    status=request.get('status')
+    seen=max(pc.get('seen',0),request.get('progress_at',0))
+    if not seen:
+        st.caption('PC 연결 기록 없음 · 연결 프로그램 업데이트 필요')
+    elif now-seen<=90:
+        st.caption('🟢 PC 연결 확인 · '+str(max(0,int(now-seen)))+'초 전')
+    else:
+        st.caption('PC 응답 미확인 · 마지막 신호 '+str(int((now-seen)/60))+'분 전')
+    if not request: return
+    rows=request.get('files',[])
+    if status=='pending':
+        rows=[dict(label=l,status='pending') for l in pc.get('labels',[])]
+    complete=[r for r in rows if r['status'] in ('done','failed')]
+    title=LABELS.get(status,'상태 확인 필요')
+    if status=='failed' and rows:
+        title='동기화 종료 · 실패 '+str(sum(r['status']=='failed' for r in rows))+'건'
+    st.markdown('**'+title+'**')
+    if rows and status=='running':
+        st.progress(len(complete)/len(rows),text=f'{len(complete)} / {len(rows)} 완료')
+    start=request.get('started_at')
+    if start and (request.get('finished_at') or status=='running'):
+        elapsed=max(0,request.get('finished_at',now)-start)
+        wait=max(0,start-request['requested_at'])
+        st.caption(f'PC 대기 {wait:.1f}초 · 처리 {elapsed:.1f}초')
+    elif status=='pending':
+        st.caption(f"PC 대기 {max(0,int(now-request['requested_at']))}초")
+    with st.expander('동기화 상세',expanded=status in ('pending','running','failed')):
+        for row in rows:
+            message=row.get('message') or ('진행 중' if row['status']=='running' else '대기')
+            seconds=row.get('seconds')
+            if seconds is None and row.get('started') and status=='running':
+                seconds=max(0,now-row['started'])
+            if seconds is None and status in ('done','failed','expired'):
+                message='상세 기록 없음'
+            if row['status']=='failed': message='실패 · '+message
+            st.text(row['label']+' · '+message+(f' · {seconds:.1f}초' if seconds is not None else ''))
+        if not rows or status=='expired' or (status in ('done','failed') and len(complete)<len(rows)):
+            st.text(request.get('summary') or title)

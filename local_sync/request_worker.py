@@ -1,5 +1,7 @@
 """PC -> Neon direct sync. No HTTP receiver or Render token."""
 import getpass
+import hashlib
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import json
 import os
 from pathlib import Path
@@ -12,7 +14,7 @@ from agent import stable_read, resolve_excel, SyncError
 from cloud_store import Repository, ConflictError
 from sync_control import SyncControl
 from domain import ValidationError
-from classic_cloud.excel_prepare import prepare
+from classic_cloud.excel_prepare import prepare, mapping_digest
 from classic_cloud.excel_corrections import load_review
 
 ROOT = Path(__file__).resolve().parent
@@ -40,11 +42,11 @@ def sync_file(repo, item, actor):
     content = stable_read(selected)
     current = repo.local_status(item['source_id'])
     review = load_review(repo.engine, content, item['source_id']) if item['mode'] == 'process45' else None
-    state, previews, pending = prepare(content, item['source_id'], item['mode'], review=review)
-    if (current.get('file_hash') == state['file_hash']
-            and current.get('mapping_hash') == state['mapping_hash']
+    if (current.get('file_hash') == hashlib.sha256(content).hexdigest()
+            and current.get('mapping_hash') == mapping_digest(item['mode'], review)
             and current.get('pending_status') != 'conflict'):
         return True, '변경 없음'
+    state, previews, pending = prepare(content, item['source_id'], item['mode'], review=review)
     result = repo.ingest_local(item['source_id'], current['revision'],
         {**state, 'filename': selected.name, 'import_method': 'pc-neon-direct', 'imported_by': actor},
         previews, pending)
@@ -54,21 +56,51 @@ def sync_file(repo, item, actor):
 
 def serve_once(config, repo, control, sync=sync_file):
     items = jobs(config)
+    labels = [item.get('label',item['source_id']) for item in items]
+    def heartbeat():
+        try:
+            if time.monotonic() >= getattr(control,'next_beat',0):
+                control.heartbeat(labels)
+                control.next_beat = time.monotonic()+30
+        except Exception:
+            pass
+    heartbeat()
     request = control.claim()
     if not request:
         return None
-    messages, failed = [], False
-    for item in items:
+    rows = [dict(label=label,status='pending') for label in labels]
+    def report():
         try:
-            success, message = sync(repo, item, request.get('actor', 'pc-neon-direct'))
-            failed = failed or not success
-        except (ValidationError, ConflictError, SyncError) as exc:
-            failed = True
-            message = str(exc)[:180]
+            control.report(request['request_id'],rows)
         except Exception:
-            failed = True
-            message = '파일 또는 DB 처리 실패. 기존 데이터와 연결 상태를 확인해주세요.'
-        messages.append(item.get('label', item['source_id']) + ': ' + message)
+            pass  # Telemetry must never prevent the actual sync.
+    def run_file(i):
+        begin = time.monotonic()
+        try:
+            ok, msg = sync(repo, items[i], request.get('actor','pc-neon-direct'))
+        except (ValidationError, ConflictError, SyncError) as exc:
+            ok, msg = False, str(exc)[:180]
+        except Exception:
+            ok, msg = False, '파일 또는 DB 처리 실패'
+        return dict(status='done' if ok else 'failed',message=msg,
+                    seconds=round(time.monotonic()-begin,1))
+    # Limit simultaneous workbook memory and keep progress writes on one thread.
+    limit = 2 if sync is sync_file else 1
+    with ThreadPoolExecutor(max_workers=limit) as pool:
+        active = {}
+        queue = iter(range(len(items)))
+        while True:
+            while len(active)<limit:
+                i = next(queue,None)
+                if i is None: break
+                rows[i].update(status='running',started=time.time())
+                active[pool.submit(run_file,i)] = i
+            report()
+            if not active: break
+            future = next(as_completed(active))
+            rows[active.pop(future)].update(future.result())
+    failed = any(row['status']=='failed' for row in rows)
+    messages = [row['label']+': '+row['message'] for row in rows]
     summary = ' / '.join(messages)[:500]
     status = 'failed' if failed else 'done'
     if not control.finish(request['request_id'], status, summary):
@@ -97,7 +129,7 @@ def main():
             except Exception:
                 # Never print exceptions containing a connection URL/password.
                 print('Neon request check failed. Check connection and app status.', flush=True)
-            time.sleep(30)
+            time.sleep(5)
     finally:
         repo.engine.dispose()
 
