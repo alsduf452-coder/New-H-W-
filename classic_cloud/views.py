@@ -150,7 +150,7 @@ def work_history(hw,chamber,query=''):
     if not events:st.info('작업 이력이 없습니다.')
 
 
-def spacing_15a_html(record, sheet):
+def spacing_15a_values(record, sheet):
     # Earlier blocks use these same cells for differences, not measurements.
     if (record.get('chamber') != 'A' or record.get('date') != '2026-12-03'
             or record.get('source_sheet') != 'Spacing'
@@ -168,6 +168,24 @@ def spacing_15a_html(record, sheet):
         return None
     if not any(numeric(v) for v in values):
         return None
+    return values
+
+
+def spacing_15a_diagram(grid, values):
+    svg = diagram_svg(grid, True).replace('Spacing 9포인트 위치도', 'Spacing 9점 및 센터 주변 추가 4점 위치도')
+    marks = []
+    # The existing rows end at 176/288 and the next rows begin at 202/314.
+    for i, v in enumerate(values):
+        x, y = (257.5, 442.5)[i % 2], (189, 301)[i // 2]
+        label = ('좌상', '우상', '좌하', '우하')[i]
+        value = f'{v:.1f}' if numeric(v) else '미측정'
+        marks.append(f'<g><title>{label} · {value} mils</title>'
+                     f'<rect x="{x-39}" y="{y-11}" width="78" height="22" rx="5" fill="#c8e6ff" stroke="#5185b1"/>'
+                     f'<text x="{x}" y="{y+6}" text-anchor="middle" font-size="18" font-weight="700" fill="#123456">{value}</text></g>')
+    return svg.removesuffix('</svg>') + ''.join(marks) + '</svg>'
+
+
+def spacing_15a_html(record, values):
     base = spacing_table_html(record['grid'])
     extra = []
     for i, v in enumerate(values):
@@ -242,11 +260,13 @@ def measurement(hw,chamber,kind,spacing_sheet=None):
         left.subheader(kind+' 실측 데이터');right.subheader(kind+' 측정 위치도')
         if spacing:
             for panel in (left,right):panel.caption('▲ G/V: ①⑥② / 중앙: ⑨⑤⑦ / ▼ WIN: ④⑧③')
-        inner = spacing_15a_html(record, spacing_sheet) if spacing and spacing_sheet else None
+        values_15a = spacing_15a_values(record, spacing_sheet) if spacing and spacing_sheet else None
+        inner = spacing_15a_html(record, values_15a) if values_15a else None
         left.markdown(inner or (spacing_table_html(record['grid']) if spacing else measurement_table(record['grid'])),unsafe_allow_html=True)
         if inner:
-            left.caption('파란 칸은 센터 주변 추가 실측값(mils)입니다. 위치도와 통계는 기존 9점 기준입니다.')
-        right.markdown(diagram_svg(record['grid'],spacing),unsafe_allow_html=True)
+            left.caption('파란 칸은 센터 주변 추가 실측값(mils)입니다. 통계는 기존 9점 기준입니다.')
+        diagram = spacing_15a_diagram(record['grid'], values_15a) if values_15a else diagram_svg(record['grid'],spacing)
+        right.markdown(diagram,unsafe_allow_html=True)
         st.dataframe([{'최소값':number(record['min']),'최대값':number(record['max']),'Max−Min':number(record['range']),'Center (⑤)' if spacing else 'Center (R3C4)':number(record['center']),'측정 개수':f"{record['count']}/{record['total']}"}],hide_index=True,use_container_width=True)
         st.caption('원본 Excel의 행·열과 부호를 그대로 표시합니다. 수정은 Excel에서 저장하세요. 비수치 값은 통계에서 제외합니다.')
     history=pd.DataFrame([{'측정일':r['date'],'사유':r['reason'],'Diffuser S/N':r['diffuser_sn'],'Susceptor S/N':r['susceptor_sn'],'Center':number(r['center']),'Max−Min':number(r['range'])} for r in rows])
