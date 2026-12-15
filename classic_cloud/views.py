@@ -11,6 +11,12 @@ from classic_cloud import model
 from classic_cloud.visuals import detail, installed_html, measurement_table, diagram_svg, number, numeric, spacing_table_html, color_legend
 
 
+def pending_date_label(value):
+    raw = model.display_target_date(value)
+    iso, _ = model.target_date(raw)
+    return iso[2:].replace('-', '.') if iso else raw
+
+
 def downloads(frame,name,extra=None):
     st.download_button('조회 결과 Excel 다운로드',model.workbook_export({name:frame,**(extra or {})}),name+'.xlsx',mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',key='classic_download_'+name)
 
@@ -70,7 +76,9 @@ def pending(snapshot, filters, generation='', show_header=True):
     st.caption('목록에서 원하는 행을 클릭하면 아래에 상세 내용이 표시됩니다.')
     # Reset positional selection when filtering or incoming rows change order.
     identity=sha256(shown['ID'].to_json(force_ascii=False).encode()).hexdigest()[:16]
-    selection=st.dataframe(shown[columns],hide_index=True,use_container_width=True,height=380,
+    display_rows = shown[columns].copy()
+    display_rows['목표일'] = display_rows['목표일'].map(pending_date_label)
+    selection=st.dataframe(display_rows,hide_index=True,use_container_width=True,height=380,
         key='classic_pending_rows_'+identity,on_select='rerun',selection_mode='single-row')
     positions=selection.selection.rows
     if positions and 0<=positions[0]<len(shown):
@@ -79,7 +87,9 @@ def pending(snapshot, filters, generation='', show_header=True):
         fields=['설비','분야','상태','개선 Item','상세 내용','원본 상태','진척도','진행 사항','목표일','완료일','비고','관련 메모'] if cpo else ['설비','분야','상태','Unit','내용','발생일','담당자','원인','진행 사항','목표일','조치내용','완료일','조치자','45호기 적용 여부']
         if row['범위']=='고객사 요청':
             fields=['설비','분야','상태','요청 구분','Unit','내용','발생일','목표일','완료일','검토 결과','완료 여부 원문','진행 사항','기존 펜딩 중복 여부','45호기 적용 여부']
-        detail([(field,row[field]) for field in fields])
+        dates = {'발생일', '목표일', '완료일'}
+        detail([(field, pending_date_label(row[field]) if field in dates else row[field])
+                for field in fields])
     downloads(shown.drop(columns=['ID']),'Pending List',({'출처별 기록 집계':model.summary(shown,'범위')} if all_sources else {'분야별 집계':model.summary(shown,'분야'),'설비별 집계':model.summary(shown,'설비')}))
     warnings=snapshot.get('previews',{}).get('__pending_data__',{}).get('warnings',[])
     if warnings:
