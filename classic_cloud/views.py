@@ -150,7 +150,42 @@ def work_history(hw,chamber,query=''):
     if not events:st.info('작업 이력이 없습니다.')
 
 
-def measurement(hw,chamber,kind):
+def spacing_15a_html(record, sheet):
+    # Earlier blocks use these same cells for differences, not measurements.
+    if (record.get('chamber') != 'A' or record.get('date') != '2026-12-03'
+            or record.get('source_sheet') != 'Spacing'
+            or record.get('grid') != [[876.8,None,874.7],[None,885.9,None],[909.1,None,872.7]]):
+        return None
+    r = record['source_row']
+    rows = sheet.get('rows', [])
+    try:
+        if (str(rows[r-1][2])[:10] != record['date'] or
+                [rows[r+4][4], rows[r+6][4]] != ['⑤','⑧']):
+            return None
+        cells = [rows[i][j] for i in (r+4,r+6) for j in (3,5)]
+        values = [float(v) if v not in ('',None) else None for v in cells]
+    except (IndexError, TypeError, ValueError):
+        return None
+    if not any(numeric(v) for v in values):
+        return None
+    base = spacing_table_html(record['grid'])
+    extra = []
+    for i, v in enumerate(values):
+        label = ('좌상','우상','좌하','우하')[i]
+        value = f'{v:.1f}' if numeric(v) else '미측정'
+        extra.append(f'<div class="inner-reading" style="grid-area:{2+2*(i//2)} / {2+2*(i%2)} / span 1 / span 2"><small>{label}</small> <b>{value}</b></div>')
+    return """<style>
+    .spacing-15a .spacing-values {grid-template-columns:repeat(6,minmax(0,1fr));grid-template-rows:auto auto auto auto auto}
+    .spacing-15a .spacing-cell {grid-column:span 2;min-height:0;padding:8px;gap:3px}
+    .spacing-15a .spacing-cell:nth-child(-n+3) {grid-row:1}
+    .spacing-15a .spacing-cell:nth-child(n+4):nth-child(-n+6) {grid-row:3}
+    .spacing-15a .spacing-cell:nth-child(n+7):nth-child(-n+9) {grid-row:5}
+    .spacing-15a .inner-reading {background:#c8e6ff;color:#123456;border:1px solid #5185b1;border-radius:5px;text-align:center;margin:3px;padding:6px;overflow-wrap:anywhere}
+    .spacing-15a .inner-reading b {font-size:19px}
+    </style><div class="spacing-15a">""" + base[:-6] + ''.join(extra) + '</div></div>'
+
+
+def measurement(hw,chamber,kind,spacing_sheet=None):
     rows=[r for r in hw.get('measurements',[]) if r['kind']==kind and (chamber=='전체' or r['chamber']==chamber)]
     spacing=kind=='Spacing'
     if not rows:st.info('측정 기록이 없습니다.');return
@@ -207,7 +242,10 @@ def measurement(hw,chamber,kind):
         left.subheader(kind+' 실측 데이터');right.subheader(kind+' 측정 위치도')
         if spacing:
             for panel in (left,right):panel.caption('▲ G/V: ①⑥② / 중앙: ⑨⑤⑦ / ▼ WIN: ④⑧③')
-        left.markdown(spacing_table_html(record['grid']) if spacing else measurement_table(record['grid']),unsafe_allow_html=True)
+        inner = spacing_15a_html(record, spacing_sheet) if spacing and spacing_sheet else None
+        left.markdown(inner or (spacing_table_html(record['grid']) if spacing else measurement_table(record['grid'])),unsafe_allow_html=True)
+        if inner:
+            left.caption('파란 칸은 센터 주변 추가 실측값(mils)입니다. 위치도와 통계는 기존 9점 기준입니다.')
         right.markdown(diagram_svg(record['grid'],spacing),unsafe_allow_html=True)
         st.dataframe([{'최소값':number(record['min']),'최대값':number(record['max']),'Max−Min':number(record['range']),'Center (⑤)' if spacing else 'Center (R3C4)':number(record['center']),'측정 개수':f"{record['count']}/{record['total']}"}],hide_index=True,use_container_width=True)
         st.caption('원본 Excel의 행·열과 부호를 그대로 표시합니다. 수정은 Excel에서 저장하세요. 비수치 값은 통계에서 제외합니다.')
@@ -250,7 +288,8 @@ def hardware(snapshot,chamber,section,flatness,query,equipment_name):
             st.dataframe(pd.DataFrame(rows),hide_index=True,use_container_width=True)
         st.caption('Excel에 기록된 장착/변경 위치를 조회합니다. 기록되지 않은 이동·분리 작업은 추정하지 않습니다.')
     elif section in ('Spacing','Flatness'):
-        measurement(hw,chamber,'Spacing' if section=='Spacing' else flatness+' Flatness')
+        measurement(hw,chamber,'Spacing' if section=='Spacing' else flatness+' Flatness',
+                    snapshot['previews'].get('Spacing') if equipment_name.endswith('15호기') and chamber=='A' else None)
     else:
         st.subheader('동기화된 데이터 다운로드')
         rows=[{'일자':r['date'],'챔버':r['chamber'],'변경이력':r['reason'],**r['parts']} for r in hw['history']]
