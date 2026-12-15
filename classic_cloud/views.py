@@ -180,7 +180,7 @@ def spacing_15a_html(record, sheet):
     .spacing-15a .spacing-cell:nth-child(-n+3) {grid-row:1}
     .spacing-15a .spacing-cell:nth-child(n+4):nth-child(-n+6) {grid-row:3}
     .spacing-15a .spacing-cell:nth-child(n+7):nth-child(-n+9) {grid-row:5}
-    .spacing-15a .inner-reading {background:#c8e6ff;color:#123456;border:1px solid #5185b1;border-radius:5px;text-align:center;margin:3px;padding:6px;overflow-wrap:anywhere}
+    .spacing-15a .inner-reading {justify-self:center;width:fit-content;max-width:calc(100% - 6px);box-sizing:border-box;background:#c8e6ff;color:#123456;border:1px solid #5185b1;border-radius:5px;text-align:center;margin:3px;padding:6px;overflow-wrap:anywhere}
     .spacing-15a .inner-reading b {font-size:19px}
     </style><div class="spacing-15a">""" + base[:-6] + ''.join(extra) + '</div></div>'
 
